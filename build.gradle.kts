@@ -120,6 +120,7 @@ subprojects {
 
     tasks.processResources {
         duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+        if (!isCommon) from(rootProject.file("LICENSE-AdAstra")) // ship Ad Astra's license in the forge/fabric jars
         filesMatching(listOf("META-INF/mods.toml", "fabric.mod.json")) {
             expand("version" to project.version)
         }
