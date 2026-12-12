@@ -6,8 +6,15 @@
         {
           "type": "forge:not",
           "value": {
-            "type": "forge:mod_loaded",
-            "modid": "cp_tweaks"
+            "type": "forge:and",
+            "values": [
+              { "type": "forge:mod_loaded", "modid": "cp_tweaks" },
+              { "type": "forge:mod_loaded", "modid": "cataclysm" },
+              { "type": "forge:mod_loaded", "modid": "alexsmobs" },
+              { "type": "forge:mod_loaded", "modid": "ad_astra" },
+              { "type": "forge:mod_loaded", "modid": "create" },
+              { "type": "forge:mod_loaded", "modid": "blue_skies" }
+            ]
           }
         }
       ],

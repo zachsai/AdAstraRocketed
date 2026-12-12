@@ -9,9 +9,10 @@
   ],
   "contributors": [],
   "contact": {
-
+    "issues": "https://github.com/zachsai/AdAstraRocketed/issues",
+    "sources": "https://github.com/zachsai/AdAstraRocketed"
   },
-  "license": "All rights reserved",
+  "license": "Same license as Ad Astra (Terrarium License v1, see LICENSE-AdAstra)",
   "icon": "icon.png",
   "environment": "*",
   "entrypoints": {
@@ -33,6 +34,7 @@
     "java": ">=17",
     "resourcefullib": ">=2.1.23",
     "resourcefulconfig": ">=2.1.0",
-    "botarium": ">=2.3.0"
+    "botarium": ">=2.3.0",
+    "ad_astra": ">=1.15.18"
   }
 }

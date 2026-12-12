@@ -4,9 +4,7 @@
   "package": "net.celsiusqc.ad_astra_rocketed.mixins",
   "compatibilityLevel": "JAVA_17",
   "mixins": [],
-  "client": [
-    "TittleScreenMixin"
-  ],
+  "client": [],
   "injectors": {
     "defaultRequire": 1
   }
