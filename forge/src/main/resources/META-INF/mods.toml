@@ -1,7 +1,7 @@
 modLoader = "javafml"
 loaderVersion = "[47,)"
-issueTrackerURL = "https://github.com/Frontiers-PackForge/Cosmic-Rocketry/issues"
-license = "All rights reserved"
+issueTrackerURL = "https://github.com/zachsai/AdAstraRocketed/issues"
+license = "Same license as Ad Astra (Terrarium License v1, see LICENSE-AdAstra)"
 
 [[mods]]
 modId = "ad_astra_rocketed"
