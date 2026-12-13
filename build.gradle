@@ -1,0 +1,92 @@
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev' version '2.0.150'
+}
+
+version = mod_version
+group = mod_group_id
+
+base {
+    archivesName = "${mod_id}-neoforge-${minecraft_version}"
+}
+
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(21)
+}
+
+repositories {
+    exclusiveContent {
+        forRepository {
+            maven {
+                name = 'Modrinth'
+                url = 'https://api.modrinth.com/maven'
+            }
+        }
+        filter {
+            includeGroup 'maven.modrinth'
+        }
+    }
+}
+
+neoForge {
+    version = project.neo_version
+
+    runs {
+        server {
+            server()
+            programArgument '--nogui'
+            systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
+        }
+    }
+
+    mods {
+        "${mod_id}" {
+            sourceSet(sourceSets.main)
+        }
+    }
+}
+
+dependencies {
+    implementation "maven.modrinth:ad-astra:${ad_astra_modrinth_id}"
+    implementation "maven.modrinth:resourceful-lib:${resourcefullib_modrinth_id}"
+    implementation "maven.modrinth:resourceful-config:${resourcefulconfig_modrinth_id}"
+    implementation "maven.modrinth:common-storage-lib:${common_storage_lib_modrinth_id}"
+}
+
+tasks.named('processResources', ProcessResources) {
+    def props = [
+            mod_id                : mod_id,
+            mod_name              : mod_name,
+            mod_version           : mod_version,
+            mod_authors           : mod_authors,
+            mod_license           : mod_license,
+            mod_description       : mod_description,
+            minecraft_version_range: minecraft_version_range,
+            neo_version_range     : neo_version_range,
+            loader_version_range  : loader_version_range,
+            ad_astra_version_range: ad_astra_version_range
+    ]
+    inputs.properties(props)
+    filesMatching('META-INF/neoforge.mods.toml') {
+        expand(props)
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = 21
+}
+
+tasks.named('jar', Jar) {
+    from('LICENSE-AdAstra')
+    manifest {
+        attributes([
+                'Specification-Title'   : mod_id,
+                'Specification-Vendor'  : mod_authors,
+                'Specification-Version' : '1',
+                'Implementation-Title'  : mod_name,
+                'Implementation-Version': mod_version,
+                'Implementation-Vendor' : mod_authors
+        ])
+    }
+}

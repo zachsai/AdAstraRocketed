@@ -1,0 +1,36 @@
+modLoader = "javafml"
+loaderVersion = "${loader_version_range}"
+# Code MIT, assets All Rights Reserved; see LICENSE-AdAstra
+license = "${mod_license}"
+issueTrackerURL = "https://github.com/zachsai/AdAstraRocketed/issues"
+
+[[mods]]
+modId = "${mod_id}"
+version = "${mod_version}"
+displayName = "${mod_name}"
+displayURL = "https://github.com/zachsai/AdAstraRocketed"
+logoFile = "icon.png"
+authors = "${mod_authors}"
+credits = "Rocket art based on Ad Astra by Terrarium, used with permission."
+description = '''${mod_description}'''
+
+[[dependencies.${mod_id}]]
+modId = "neoforge"
+type = "required"
+versionRange = "${neo_version_range}"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.${mod_id}]]
+modId = "minecraft"
+type = "required"
+versionRange = "${minecraft_version_range}"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.${mod_id}]]
+modId = "ad_astra"
+type = "required"
+versionRange = "${ad_astra_version_range}"
+ordering = "AFTER"
+side = "BOTH"
