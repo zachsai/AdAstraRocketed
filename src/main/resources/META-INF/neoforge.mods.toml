@@ -34,3 +34,6 @@ type = "required"
 versionRange = "${ad_astra_version_range}"
 ordering = "AFTER"
 side = "BOTH"
+
+[[accessTransformers]]
+file = "META-INF/accesstransformer.cfg"
