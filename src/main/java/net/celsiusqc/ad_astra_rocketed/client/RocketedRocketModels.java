@@ -48,7 +48,7 @@ public final class RocketedRocketModels {
 
         tip.addOrReplaceChild("rocketed_prong_1", CubeListBuilder.create()
                         .texOffs(104, 0).addBox(-2.0F, -45.5F, 31.25F, 4.0F, 2.0F, 4.0F, CubeDeformation.NONE)
-                        .texOffs(0, 120).addBox(-2.0F, -57.5F, 31.25F, 4.0F, 4.0F, 4.0F, CubeDeformation.NONE)
+                        .texOffs(96, 72).addBox(-2.0F, -57.5F, 31.25F, 4.0F, 4.0F, 4.0F, CubeDeformation.NONE)
                         .texOffs(104, 0).addBox(-2.0F, -42.5F, 31.25F, 4.0F, 2.0F, 4.0F, CubeDeformation.NONE)
                         .texOffs(120, 0).addBox(-1.0F, -53.5F, 32.25F, 2.0F, 11.0F, 2.0F, CubeDeformation.NONE),
                 PartPose.offsetAndRotation(0.0F, -61.4166F, -4.6254F, PRONG_TILT, 0.0F, 0.0F));
@@ -135,7 +135,7 @@ public final class RocketedRocketModels {
         return CubeListBuilder.create()
                 .texOffs(120, 0).addBox(-1.0F, -6.125F, -1.0F, 2.0F, 11.0F, 2.0F, CubeDeformation.NONE)
                 .texOffs(104, 0).addBox(-2.0F, 4.875F, -2.0F, 4.0F, 2.0F, 4.0F, CubeDeformation.NONE)
-                .texOffs(0, 120).addBox(-2.0F, -10.125F, -2.0F, 4.0F, 4.0F, 4.0F, CubeDeformation.NONE)
+                .texOffs(96, 72).addBox(-2.0F, -10.125F, -2.0F, 4.0F, 4.0F, 4.0F, CubeDeformation.NONE)
                 .texOffs(104, 0).addBox(-2.0F, 1.875F, -2.0F, 4.0F, 2.0F, 4.0F, CubeDeformation.NONE);
     }
 }
