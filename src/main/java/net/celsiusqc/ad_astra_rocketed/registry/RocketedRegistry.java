@@ -102,6 +102,11 @@ public final class RocketedRegistry {
             return AdAstraRocketed.id("textures/entity/rocket/" + name + ".png");
         }
 
+        /** The glow sheet for the centre antenna tip, laid out like {@link #texture()}. */
+        public ResourceLocation glowTexture() {
+            return AdAstraRocketed.id("textures/entity/rocket/" + name + "_glow.png");
+        }
+
         /** A rocket item with a full tank of Ad Astra fuel, made with Ad Astra's own helper. */
         public ItemStack fueledStack() {
             ItemStack stack = FluidUtils.fluidFilledItem(itemEntry(), ModFluids.FUEL);

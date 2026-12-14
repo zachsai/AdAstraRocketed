@@ -1,7 +1,6 @@
 package net.celsiusqc.ad_astra_rocketed.client;
 
 import earth.terrarium.adastra.client.neoforge.AdAstraClientNeoForge;
-import earth.terrarium.adastra.client.renderers.entities.vehicles.RocketRenderer;
 import net.celsiusqc.ad_astra_rocketed.AdAstraRocketed;
 import net.celsiusqc.ad_astra_rocketed.registry.RocketedRegistry;
 import net.celsiusqc.ad_astra_rocketed.registry.RocketedRegistry.RocketTier;
@@ -15,7 +14,8 @@ import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 /**
  * Client-only setup. All three rockets are drawn with Ad Astra's own rocket
  * renderer, using our own models (Ad Astra's Tier 4 shape plus extra parts,
- * see {@link RocketedRocketModels}) and our own textures.
+ * see {@link RocketedRocketModels}) and our own textures, with a glowing
+ * centre antenna tip added on top (see {@link RocketedRocketRenderer}).
  */
 @EventBusSubscriber(modid = AdAstraRocketed.MOD_ID, value = Dist.CLIENT)
 public final class RocketedClient {
@@ -43,7 +43,7 @@ public final class RocketedClient {
     public static void onRegisterRenderers(EntityRenderersEvent.RegisterRenderers event) {
         for (RocketTier tier : RocketedRegistry.TIERS) {
             event.registerEntityRenderer(tier.entity.get(),
-                    context -> new RocketRenderer(context, layerFor(tier), tier.texture()));
+                    context -> new RocketedRocketRenderer(context, layerFor(tier), tier.texture(), tier.glowTexture()));
         }
     }
 
@@ -54,7 +54,7 @@ public final class RocketedClient {
         event.enqueueWork(() -> {
             for (RocketTier tier : RocketedRegistry.TIERS) {
                 AdAstraClientNeoForge.ITEM_RENDERERS.put(tier.item.get(),
-                        new RocketRenderer.ItemRenderer(layerFor(tier), tier.texture()));
+                        new RocketedRocketRenderer.GlowItemRenderer(layerFor(tier), tier.texture(), tier.glowTexture()));
             }
         });
     }
