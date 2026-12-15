@@ -1,0 +1,4 @@
+accessWidener v2 named
+
+# Lets the rocket models start from Ad Astra's Tier 4 mesh and add parts to it.
+accessible field net/minecraft/client/model/geom/builders/LayerDefinition mesh Lnet/minecraft/client/model/geom/builders/MeshDefinition;

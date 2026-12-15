@@ -1,0 +1,84 @@
+plugins {
+    id 'dev.architectury.loom' version "${loom_version}" apply false
+}
+
+// Both loader projects compile the shared code in common/ together with
+// their own small loader-specific code, and package it into one jar each.
+subprojects {
+    apply plugin: 'java'
+    apply plugin: 'dev.architectury.loom'
+
+    version = rootProject.mod_version
+    group = rootProject.mod_group_id
+
+    base {
+        archivesName = "${rootProject.mod_id}-${project.name}-${rootProject.minecraft_version}"
+    }
+
+    java {
+        toolchain.languageVersion = JavaLanguageVersion.of(17)
+    }
+
+    repositories {
+        exclusiveContent {
+            forRepository {
+                maven {
+                    name = 'Modrinth'
+                    url = 'https://api.modrinth.com/maven'
+                }
+            }
+            filter {
+                includeGroup 'maven.modrinth'
+            }
+        }
+        // Small libraries that Resourceful Lib ships inside its own jar (needed by the dev servers only).
+        exclusiveContent {
+            forRepository {
+                maven {
+                    name = 'Terrarium'
+                    url = 'https://maven.teamresourceful.com/repository/maven-public/'
+                }
+            }
+            filter {
+                includeModule 'com.teamresourceful', 'yabn'
+                includeModule 'com.teamresourceful', 'bytecodecs'
+            }
+        }
+    }
+
+    sourceSets.main {
+        java.srcDir rootProject.file('common/src/main/java')
+        resources.srcDir rootProject.file('common/src/main/resources')
+    }
+
+    def sharedAccessWidener = rootProject.file('common/src/main/resources/ad_astra_rocketed.accesswidener')
+    loom {
+        silentMojangMappingsLicense()
+        accessWidenerPath = sharedAccessWidener
+    }
+
+    dependencies {
+        minecraft "com.mojang:minecraft:${rootProject.minecraft_version}"
+        mappings loom.officialMojangMappings()
+    }
+
+    tasks.withType(JavaCompile).configureEach {
+        options.encoding = 'UTF-8'
+        options.release = 17
+    }
+
+    tasks.named('jar', Jar) {
+        from(rootProject.file('LICENSE'))
+        from(rootProject.file('LICENSE-AdAstra'))
+        manifest {
+            attributes([
+                    'Specification-Title'   : rootProject.mod_id,
+                    'Specification-Vendor'  : rootProject.mod_authors,
+                    'Specification-Version' : '1',
+                    'Implementation-Title'  : rootProject.mod_name,
+                    'Implementation-Version': rootProject.mod_version,
+                    'Implementation-Vendor' : rootProject.mod_authors
+            ])
+        }
+    }
+}

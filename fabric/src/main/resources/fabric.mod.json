@@ -1,40 +1,35 @@
 {
   "schemaVersion": 1,
-  "id": "ad_astra_rocketed",
-  "version": "${version}",
-  "name": "Ad Astra: Rocketed",
-  "description": "A Simple Addon mod to add extra rocket tiers to Ad Astra",
+  "id": "${mod_id}",
+  "version": "${mod_version}",
+  "name": "${mod_name}",
+  "description": "${mod_description}",
   "authors": [
-    "MrQuentinet, forked by celsiusqc"
+    "${mod_authors}"
   ],
-  "contributors": [],
   "contact": {
-    "issues": "https://github.com/zachsai/AdAstraRocketed/issues",
-    "sources": "https://github.com/zachsai/AdAstraRocketed"
+    "homepage": "https://github.com/zachsai/AdAstraRocketed",
+    "sources": "https://github.com/zachsai/AdAstraRocketed",
+    "issues": "https://github.com/zachsai/AdAstraRocketed/issues"
   },
-  "license": "Same license as Ad Astra (Terrarium License v1, see LICENSE-AdAstra)",
+  "license": "${mod_license}",
   "icon": "icon.png",
   "environment": "*",
   "entrypoints": {
     "main": [
-      "net.celsiusqc.ad_astra_rocketed.fabric.AdAstraRocketedFabric::init",
-      "net.celsiusqc.ad_astra_rocketed.common.tags.AdAstraRocketed::postInit"
+      "net.celsiusqc.ad_astra_rocketed.fabric.AdAstraRocketedFabric"
     ],
     "client": [
-      "net.celsiusqc.ad_astra_rocketed.client.fabric.AdAstraRocketedClientFabric::init"
+      "net.celsiusqc.ad_astra_rocketed.fabric.AdAstraRocketedFabricClient"
     ]
   },
-  "mixins": [
-    "ad_astra_rocketed-common.mixins.json",
-    "ad_astra_rocketed.mixins.json"
-  ],
+  "accessWidener": "ad_astra_rocketed.accesswidener",
   "depends": {
-    "fabric-api": "*",
-    "minecraft": ">=1.20.1",
+    "fabricloader": ">=${fabric_loader_version}",
+    "minecraft": "~1.20.1",
     "java": ">=17",
-    "resourcefullib": ">=2.1.23",
-    "resourcefulconfig": ">=2.1.0",
-    "botarium": ">=2.3.0",
-    "ad_astra": ">=1.15.18"
+    "fabric-api": "*",
+    "ad_astra": ">=${ad_astra_version}",
+    "resourcefullib": ">=${resourcefullib_version}"
   }
 }
