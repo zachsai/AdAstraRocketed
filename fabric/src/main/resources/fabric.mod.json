@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "id": "${mod_id}",
+  "version": "${mod_version}",
+  "name": "${mod_name}",
+  "description": "${mod_description}",
+  "authors": [
+    "${mod_authors}"
+  ],
+  "contact": {
+    "homepage": "https://github.com/zachsai/AdAstraRocketed",
+    "sources": "https://github.com/zachsai/AdAstraRocketed",
+    "issues": "https://github.com/zachsai/AdAstraRocketed/issues"
+  },
+  "license": "${mod_license}",
+  "icon": "icon.png",
+  "environment": "*",
+  "entrypoints": {
+    "main": [
+      "net.celsiusqc.ad_astra_rocketed.fabric.AdAstraRocketedFabric"
+    ],
+    "client": [
+      "net.celsiusqc.ad_astra_rocketed.fabric.AdAstraRocketedFabricClient"
+    ]
+  },
+  "accessWidener": "ad_astra_rocketed.accesswidener",
+  "depends": {
+    "fabricloader": ">=${fabric_loader_version}",
+    "minecraft": "~1.20.1",
+    "java": ">=17",
+    "fabric-api": "*",
+    "ad_astra": ">=${ad_astra_version}",
+    "resourcefullib": ">=${resourcefullib_version}"
+  }
+}

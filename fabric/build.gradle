@@ -1,0 +1,43 @@
+loom {
+    runs {
+        server {
+            server()
+            programArgs '--nogui'
+        }
+    }
+}
+
+dependencies {
+    modImplementation "net.fabricmc:fabric-loader:${rootProject.fabric_loader_version}"
+    modImplementation "net.fabricmc.fabric-api:fabric-api:${rootProject.fabric_api_version}"
+
+    modImplementation "maven.modrinth:ad-astra:${rootProject.ad_astra_fabric_modrinth_id}"
+    modImplementation "maven.modrinth:resourceful-lib:${rootProject.resourcefullib_fabric_modrinth_id}"
+    modImplementation "maven.modrinth:resourceful-config:${rootProject.resourcefulconfig_fabric_modrinth_id}"
+    modImplementation "maven.modrinth:botarium:${rootProject.botarium_fabric_modrinth_id}"
+
+    // Ad Astra, Resourceful Lib and Botarium ship these inside their own jars; the dev server needs
+    // them on the classpath directly. They are only used when testing and are not put into our jar.
+    localRuntime "javazoom:jlayer:1.0.1"
+    localRuntime "com.teamresourceful:yabn:1.0.3"
+    localRuntime "com.teamresourceful:bytecodecs:1.0.2"
+    modLocalRuntime "teamreborn:energy:3.0.0"
+}
+
+processResources {
+    def props = [
+            mod_id                : rootProject.mod_id,
+            mod_name              : rootProject.mod_name,
+            mod_version           : rootProject.mod_version,
+            mod_authors           : rootProject.mod_authors,
+            mod_license           : rootProject.mod_license,
+            mod_description       : rootProject.mod_description,
+            fabric_loader_version : '0.15',
+            ad_astra_version      : rootProject.ad_astra_version,
+            resourcefullib_version: rootProject.resourcefullib_version
+    ]
+    inputs.properties(props)
+    filesMatching('fabric.mod.json') {
+        expand(props)
+    }
+}

@@ -1,0 +1,85 @@
+{
+  "type": "ad_astra:nasa_workbench",
+  "conditions": [
+    {
+      "type": "forge:not",
+      "value": {
+        "type": "forge:and",
+        "values": [
+          {
+            "type": "forge:mod_loaded",
+            "modid": "cp_tweaks"
+          },
+          {
+            "type": "forge:mod_loaded",
+            "modid": "cataclysm"
+          },
+          {
+            "type": "forge:mod_loaded",
+            "modid": "alexsmobs"
+          },
+          {
+            "type": "forge:mod_loaded",
+            "modid": "ad_astra"
+          },
+          {
+            "type": "forge:mod_loaded",
+            "modid": "create"
+          },
+          {
+            "type": "forge:mod_loaded",
+            "modid": "blue_skies"
+          }
+        ]
+      }
+    }
+  ],
+  "ingredients": [
+    {
+      "item": "minecraft:echo_shard"
+    },
+    {
+      "item": "ad_astra:permafrost_tiles"
+    },
+    {
+      "item": "ad_astra:permafrost_tiles"
+    },
+    {
+      "item": "ad_astra:permafrost_tiles"
+    },
+    {
+      "item": "ad_astra:permafrost_tiles"
+    },
+    {
+      "item": "ad_astra:permafrost_tiles"
+    },
+    {
+      "item": "ad_astra:permafrost_tiles"
+    },
+    {
+      "item": "ad_astra:rocket_fin"
+    },
+    {
+      "item": "ad_astra:calorite_tank"
+    },
+    {
+      "item": "ad_astra:calorite_tank"
+    },
+    {
+      "item": "ad_astra:rocket_fin"
+    },
+    {
+      "item": "ad_astra:rocket_fin"
+    },
+    {
+      "item": "ad_astra:calorite_engine"
+    },
+    {
+      "item": "ad_astra:rocket_fin"
+    }
+  ],
+  "result": {
+    "id": "ad_astra_rocketed:tier_7_rocket",
+    "count": 1
+  }
+}
