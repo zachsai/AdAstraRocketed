@@ -1,0 +1,31 @@
+name: Build 1.20.1 test jars
+
+on:
+  push:
+    branches:
+      - cleanroom-build-1.20.1
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Build the Forge and Fabric jars
+        run: |
+          chmod +x gradlew
+          ./gradlew build --no-daemon
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rocketed-1.20.1-jars
+          path: |
+            forge/build/libs/*.jar
+            fabric/build/libs/*.jar
+          if-no-files-found: error

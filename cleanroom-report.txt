@@ -1,0 +1,492 @@
+AD ASTRA: ROCKETED 1.20.1 CLEAN-ROOM REPORT
+===========================================
+
+Branches
+  cleanroom/1.20.1 HEAD: c4718725bec748d181be6b1322da8ae502dd76be (base origin/main b2a2f279a516d946ebdb820e283d0eecbfcf9cb5, verified)
+  cleanroom-build-1.20.1: cleanroom/1.20.1 plus one commit that adds this report and the build workflow
+
+Toolchain and pinned versions
+  JDK: OpenJDK 17.0.21.1 (Ubuntu build), Java 17 toolchain, release 17
+  Gradle 8.10.2 (wrapper scripts and jar taken from the 1.21.1 branch; version set to 8.10.2 because Loom 1.7 fails on Gradle 8.14)
+  Architectury Loom 1.7.435 (dev.architectury.loom), Mojang official mappings, no parchment
+  Minecraft 1.20.1; Forge 1.20.1-47.4.29; Fabric Loader 0.16.14; Fabric API 0.92.13+1.20.1
+  Ad Astra 1.15.18: Forge Modrinth WUGYX9Me (sha1 4bcd0ac9aa80107b6b7f02deef4cdc727becd099), Fabric MxqFxL9C (sha1 d93d7a03c15a642fa88c84d67bdca0d90a011efe)
+  Resourceful Lib 2.1.29 (Forge OhsHaCcW, Fabric UOdaYbhh); Resourceful Config 2.1.3 (Forge DERs8u7v, Fabric 2gStMKhM); Botarium 2.3.4 (Forge O7D6FTfW, Fabric f3ATcSfq)
+  Dev server only, not in our jars: mixinextras-common/forge 0.3.2, jlayer 1.0.1, yabn 1.0.3, bytecodecs 1.0.2, Team Reborn Energy 3.0.0 (Ad Astra, Resourceful Lib and Botarium ship these nested; dev runs do not unpack nested jars)
+  Layout: common/ (shared Java and resources), forge/ and fabric/ Gradle projects that each compile common/ together with their own entry points
+
+What Ad Astra 1.15.18 has (javap on both loader jars)
+  Rocket entity: earth.terrarium.adastra.common.entities.vehicles.Rocket(EntityType<?>, Level, Rocket.RocketProperties); the 2-argument constructor looks tiers up in a fixed map (tiers 1 to 4 only), so we use the 3-argument one
+  Rocket.RocketProperties record (int tier, Item item, float ridingOffset, TagKey<Fluid> fuel); Tier 4 uses ridingOffset 1.7
+  RocketItem(Supplier<EntityType<?>>, Item.Properties), extends VehicleItem extends RenderedItem
+  RocketRenderer(EntityRendererProvider.Context, ModelLayerLocation, ResourceLocation); render(Rocket, ...) draws with model.renderType(texture); protected field model
+  RocketRenderer.ItemRenderer(ModelLayerLocation, ResourceLocation) extends BlockEntityWithoutLevelRenderer; draws with RenderType.entityCutoutNoCullZOffset(texture)
+  RocketModel.createTier4Layer(): static LayerDefinition, parts main > main > tip, side_booster_left, side_booster_right, 128x128
+  Forge item renderers: static HashMap AdAstraClientForge.ITEM_RENDERERS, read by Ad Astra's RenderedItemMixin getCustomRenderer for every RenderedItem (so our RocketItems use it)
+  Fabric item renderers: Ad Astra calls BuiltinItemRendererRegistry.INSTANCE.register itself; we do the same for our items
+  Fuel: fluid tag ad_astra:fuel exists (data/ad_astra/tags/fluids/fuel.json); Ad Astra's own tier_4_rocket_fuel.json is {"values": ["#ad_astra:fuel"]}, so our tag name is unchanged
+  Filled stack helper: FluidUtils.fluidFilledItem(RegistryEntry<Item>, RegistryEntry<Fluid>) and ModFluids.FUEL exist, so the creative tab shows fuelled rockets (this uses Resourceful Lib's RegistryEntry, so resourcefullib is declared as a required dependency)
+  Recipes: data/ad_astra/recipes/nasa_workbench/*.json, {"type": "ad_astra:nasa_workbench", "ingredients": [14 entries], "result": {"id": ..., "count": 1}}
+  Ingredient ids: ad_astra:ice_shard, rocket_fin, calorite_tank, calorite_engine (items), permafrost_tiles (block item), tag ad_astra:calorite_blocks (items tag), minecraft:echo_shard: all exist; all 14-slot recipes resolve in a live server (see boot evidence)
+  Entity ids: neither Ad Astra jar contains the strings tier_5_rocket, tier_6_rocket or tier_7_rocket, so Ad Astra 1.15.18 does not register them
+
+UV fit: identical
+  The 1100 constants (texOffs, box sizes, offsets, rotations, part names) and the 410 method calls of RocketModel.createTier4Layer() are identical in Ad Astra 1.15.18 Forge, 1.15.18 Fabric and 1.16.26 NeoForge (javap -c, constants in order, calls compared by owner and descriptor).
+  tier_4_rocket.png is byte-identical in all three jars (sha256 bd7ca4586a37c67717183731eaa7889d225881aeffc20d04899c1e8785ef6e4c). No change to our rocketed_* parts was needed.
+
+Entity ids (ad_astra:tier_5_rocket, tier_6_rocket, tier_7_rocket)
+  Forge: registered with a DeferredRegister for namespace ad_astra. Forge accepts it (no warning in the log); /summon ad_astra:tier_N_rocket works for all three.
+  Fabric: Registry.register(BuiltInRegistries.ENTITY_TYPE, ad_astra:tier_N_rocket, ...). Accepted; /summon works for all three.
+  Items stay ad_astra_rocketed:tier_5_rocket, tier_6_rocket, tier_7_rocket. Recipe ids are ad_astra_rocketed:nasa_workbench/tier_N_rocket_from_nasa_workbench.
+
+Glow and version
+  The glow pass is ported to the 1.20.1 vertex API (vertex/color/uv/overlayCoords/uv2/normal/endVertex plus the 14-argument vertex fast path, defaultColor kept). It compiles and is wired on both loaders, with the "no glow sheet means no glow pass" fallback. Version 1.1.1.
+  Not tested on a client: nothing in this report is an in-game or client test.
+
+Other decisions
+  Forge 1.20.1 mods.toml uses mandatory = true (Forge 47 key) for required dependencies.
+  Recipes are shared by both loaders and carry Forge's top-level "conditions"; Fabric ignores that key and loads all three recipes (proven below).
+  Access to LayerDefinition.mesh: an access widener; Loom converts it to META-INF/accesstransformer.cfg in the Forge jar.
+  lang/en_us.json and the three item model JSONs from the 1.21.1 branch work unchanged on 1.20.1 and are byte-identical.
+  The Cosmic Rocketry jar was not gathered: the mod is not on Modrinth and api.curseforge.com is blocked here. Its full git history (89 blobs) was compared instead.
+
+Build
+  ./gradlew clean build --no-daemon: BUILD SUCCESSFUL. Warnings only: ResourceLocation(String,String) and FMLJavaModLoadingContext.get() are marked deprecated by Forge 47.4 (still the correct calls for 1.20.1 and Forge 47.x). No tracked file was rewritten by Gradle.
+  forge/build/libs and fabric/build/libs each hold only the normal remapped jar (the dev jars go to build/devlibs).
+
+Jar checks
+  === ad_astra_rocketed-forge-1.20.1-1.1.1.jar
+  No errors detected in compressed data of forge/build/libs/ad_astra_rocketed-forge-1.20.1-1.1.1.jar.
+  size: 238950 bytes
+  sha256: 5a95a10c8fac598466b06203d999d0e27e35a7f160fbbb950ab61a2a31c6797f
+  sha1:   175fc4b6d03d463e86ace67b6e6e7a4634be607b
+  Archive:  forge/build/libs/ad_astra_rocketed-forge-1.20.1-1.1.1.jar
+    Length      Date    Time    Name
+  ---------  ---------- -----   ----
+        231  1980-01-01 00:00   META-INF/MANIFEST.MF
+        338  1980-01-01 00:00   LICENSE
+       2054  1980-01-01 00:00   LICENSE-AdAstra
+          0  1980-01-01 00:00   META-INF/
+         74  1980-01-01 00:00   META-INF/accesstransformer.cfg
+       1012  1980-01-01 00:00   META-INF/mods.toml
+          0  1980-01-01 00:00   assets/
+          0  1980-01-01 00:00   assets/ad_astra_rocketed/
+          0  1980-01-01 00:00   assets/ad_astra_rocketed/lang/
+        395  1980-01-01 00:00   assets/ad_astra_rocketed/lang/en_us.json
+          0  1980-01-01 00:00   assets/ad_astra_rocketed/models/
+          0  1980-01-01 00:00   assets/ad_astra_rocketed/models/item/
+       1715  1980-01-01 00:00   assets/ad_astra_rocketed/models/item/tier_5_rocket.json
+       1715  1980-01-01 00:00   assets/ad_astra_rocketed/models/item/tier_6_rocket.json
+       1715  1980-01-01 00:00   assets/ad_astra_rocketed/models/item/tier_7_rocket.json
+          0  1980-01-01 00:00   assets/ad_astra_rocketed/textures/
+          0  1980-01-01 00:00   assets/ad_astra_rocketed/textures/entity/
+          0  1980-01-01 00:00   assets/ad_astra_rocketed/textures/entity/rocket/
+       4106  1980-01-01 00:00   assets/ad_astra_rocketed/textures/entity/rocket/tier_5_rocket.png
+        272  1980-01-01 00:00   assets/ad_astra_rocketed/textures/entity/rocket/tier_5_rocket_glow.png
+       4144  1980-01-01 00:00   assets/ad_astra_rocketed/textures/entity/rocket/tier_6_rocket.png
+        271  1980-01-01 00:00   assets/ad_astra_rocketed/textures/entity/rocket/tier_6_rocket_glow.png
+       4191  1980-01-01 00:00   assets/ad_astra_rocketed/textures/entity/rocket/tier_7_rocket.png
+        271  1980-01-01 00:00   assets/ad_astra_rocketed/textures/entity/rocket/tier_7_rocket_glow.png
+          0  1980-01-01 00:00   data/
+          0  1980-01-01 00:00   data/ad_astra_rocketed/
+          0  1980-01-01 00:00   data/ad_astra_rocketed/recipes/
+          0  1980-01-01 00:00   data/ad_astra_rocketed/recipes/nasa_workbench/
+       1493  1980-01-01 00:00   data/ad_astra_rocketed/recipes/nasa_workbench/tier_5_rocket_from_nasa_workbench.json
+       1495  1980-01-01 00:00   data/ad_astra_rocketed/recipes/nasa_workbench/tier_6_rocket_from_nasa_workbench.json
+       1606  1980-01-01 00:00   data/ad_astra_rocketed/recipes/nasa_workbench/tier_7_rocket_from_nasa_workbench.json
+          0  1980-01-01 00:00   data/ad_astra_rocketed/tags/
+          0  1980-01-01 00:00   data/ad_astra_rocketed/tags/fluids/
+         43  1980-01-01 00:00   data/ad_astra_rocketed/tags/fluids/tier_5_rocket_fuel.json
+         43  1980-01-01 00:00   data/ad_astra_rocketed/tags/fluids/tier_6_rocket_fuel.json
+         43  1980-01-01 00:00   data/ad_astra_rocketed/tags/fluids/tier_7_rocket_fuel.json
+     195441  1980-01-01 00:00   icon.png
+          0  1980-01-01 00:00   net/
+          0  1980-01-01 00:00   net/celsiusqc/
+          0  1980-01-01 00:00   net/celsiusqc/ad_astra_rocketed/
+          0  1980-01-01 00:00   net/celsiusqc/ad_astra_rocketed/client/
+       3624  1980-01-01 00:00   net/celsiusqc/ad_astra_rocketed/client/GlowCapture$Copier.class
+       4713  1980-01-01 00:00   net/celsiusqc/ad_astra_rocketed/client/GlowCapture.class
+       6708  1980-01-01 00:00   net/celsiusqc/ad_astra_rocketed/client/RocketedRocketModels.class
+       3006  1980-01-01 00:00   net/celsiusqc/ad_astra_rocketed/client/RocketedRocketRenderer$ItemRenderer.class
+       3527  1980-01-01 00:00   net/celsiusqc/ad_astra_rocketed/client/RocketedRocketRenderer.class
+          0  1980-01-01 00:00   net/celsiusqc/ad_astra_rocketed/forge/
+       6015  1980-01-01 00:00   net/celsiusqc/ad_astra_rocketed/forge/AdAstraRocketedForge.class
+       5370  1980-01-01 00:00   net/celsiusqc/ad_astra_rocketed/forge/RocketedForgeClient.class
+          0  1980-01-01 00:00   net/celsiusqc/ad_astra_rocketed/registry/
+       1290  1980-01-01 00:00   net/celsiusqc/ad_astra_rocketed/registry/RocketTier$1.class
+       9448  1980-01-01 00:00   net/celsiusqc/ad_astra_rocketed/registry/RocketTier.class
+         93  1980-01-01 00:00   pack.mcmeta
+  ---------                     -------
+     266462                     53 files
+  === ad_astra_rocketed-fabric-1.20.1-1.1.1.jar
+  No errors detected in compressed data of fabric/build/libs/ad_astra_rocketed-fabric-1.20.1-1.1.1.jar.
+  size: 237631 bytes
+  sha256: 4ef3da2453a22f9012c3c6d6bf8c1f4492b975ec9eb91c846ab864ed33e2af6d
+  sha1:   7b719f0c91c1678757fda38e454197f448f38306
+  Archive:  fabric/build/libs/ad_astra_rocketed-fabric-1.20.1-1.1.1.jar
+    Length      Date    Time    Name
+  ---------  ---------- -----   ----
+        623  1980-01-01 00:00   META-INF/MANIFEST.MF
+        338  1980-01-01 00:00   LICENSE
+       2054  1980-01-01 00:00   LICENSE-AdAstra
+          0  1980-01-01 00:00   META-INF/
+        111  1980-01-01 00:00   ad_astra_rocketed.accesswidener
+          0  1980-01-01 00:00   assets/
+          0  1980-01-01 00:00   assets/ad_astra_rocketed/
+          0  1980-01-01 00:00   assets/ad_astra_rocketed/lang/
+        395  1980-01-01 00:00   assets/ad_astra_rocketed/lang/en_us.json
+          0  1980-01-01 00:00   assets/ad_astra_rocketed/models/
+          0  1980-01-01 00:00   assets/ad_astra_rocketed/models/item/
+       1715  1980-01-01 00:00   assets/ad_astra_rocketed/models/item/tier_5_rocket.json
+       1715  1980-01-01 00:00   assets/ad_astra_rocketed/models/item/tier_6_rocket.json
+       1715  1980-01-01 00:00   assets/ad_astra_rocketed/models/item/tier_7_rocket.json
+          0  1980-01-01 00:00   assets/ad_astra_rocketed/textures/
+          0  1980-01-01 00:00   assets/ad_astra_rocketed/textures/entity/
+          0  1980-01-01 00:00   assets/ad_astra_rocketed/textures/entity/rocket/
+       4106  1980-01-01 00:00   assets/ad_astra_rocketed/textures/entity/rocket/tier_5_rocket.png
+        272  1980-01-01 00:00   assets/ad_astra_rocketed/textures/entity/rocket/tier_5_rocket_glow.png
+       4144  1980-01-01 00:00   assets/ad_astra_rocketed/textures/entity/rocket/tier_6_rocket.png
+        271  1980-01-01 00:00   assets/ad_astra_rocketed/textures/entity/rocket/tier_6_rocket_glow.png
+       4191  1980-01-01 00:00   assets/ad_astra_rocketed/textures/entity/rocket/tier_7_rocket.png
+        271  1980-01-01 00:00   assets/ad_astra_rocketed/textures/entity/rocket/tier_7_rocket_glow.png
+          0  1980-01-01 00:00   data/
+          0  1980-01-01 00:00   data/ad_astra_rocketed/
+          0  1980-01-01 00:00   data/ad_astra_rocketed/recipes/
+          0  1980-01-01 00:00   data/ad_astra_rocketed/recipes/nasa_workbench/
+       1493  1980-01-01 00:00   data/ad_astra_rocketed/recipes/nasa_workbench/tier_5_rocket_from_nasa_workbench.json
+       1495  1980-01-01 00:00   data/ad_astra_rocketed/recipes/nasa_workbench/tier_6_rocket_from_nasa_workbench.json
+       1606  1980-01-01 00:00   data/ad_astra_rocketed/recipes/nasa_workbench/tier_7_rocket_from_nasa_workbench.json
+          0  1980-01-01 00:00   data/ad_astra_rocketed/tags/
+          0  1980-01-01 00:00   data/ad_astra_rocketed/tags/fluids/
+         43  1980-01-01 00:00   data/ad_astra_rocketed/tags/fluids/tier_5_rocket_fuel.json
+         43  1980-01-01 00:00   data/ad_astra_rocketed/tags/fluids/tier_6_rocket_fuel.json
+         43  1980-01-01 00:00   data/ad_astra_rocketed/tags/fluids/tier_7_rocket_fuel.json
+        943  1980-01-01 00:00   fabric.mod.json
+     195441  1980-01-01 00:00   icon.png
+          0  1980-01-01 00:00   net/
+          0  1980-01-01 00:00   net/celsiusqc/
+          0  1980-01-01 00:00   net/celsiusqc/ad_astra_rocketed/
+          0  1980-01-01 00:00   net/celsiusqc/ad_astra_rocketed/client/
+       3542  1980-01-01 00:00   net/celsiusqc/ad_astra_rocketed/client/GlowCapture$Copier.class
+       4222  1980-01-01 00:00   net/celsiusqc/ad_astra_rocketed/client/GlowCapture.class
+       5775  1980-01-01 00:00   net/celsiusqc/ad_astra_rocketed/client/RocketedRocketModels.class
+       2602  1980-01-01 00:00   net/celsiusqc/ad_astra_rocketed/client/RocketedRocketRenderer$ItemRenderer.class
+       2984  1980-01-01 00:00   net/celsiusqc/ad_astra_rocketed/client/RocketedRocketRenderer.class
+          0  1980-01-01 00:00   net/celsiusqc/ad_astra_rocketed/fabric/
+       4010  1980-01-01 00:00   net/celsiusqc/ad_astra_rocketed/fabric/AdAstraRocketedFabric.class
+       4399  1980-01-01 00:00   net/celsiusqc/ad_astra_rocketed/fabric/AdAstraRocketedFabricClient.class
+          0  1980-01-01 00:00   net/celsiusqc/ad_astra_rocketed/registry/
+       1254  1980-01-01 00:00   net/celsiusqc/ad_astra_rocketed/registry/RocketTier$1.class
+       8825  1980-01-01 00:00   net/celsiusqc/ad_astra_rocketed/registry/RocketTier.class
+         93  1980-01-01 00:00   pack.mcmeta
+  ---------                     -------
+     260734                     53 files
+  === forge-jar META-INF/mods.toml
+  modLoader = "javafml"
+  loaderVersion = "[47,)"
+  license = "All Rights Reserved"
+  issueTrackerURL = "https://github.com/zachsai/AdAstraRocketed/issues"
+  
+  [[mods]]
+  modId = "ad_astra_rocketed"
+  version = "1.1.1"
+  displayName = "Ad Astra: Rocketed"
+  displayURL = "https://github.com/zachsai/AdAstraRocketed"
+  logoFile = "icon.png"
+  authors = "celsiusqc"
+  credits = "Rocket art based on Ad Astra by Terrarium, used with permission."
+  description = '''Adds Tier 5, 6 and 7 rockets to Ad Astra.'''
+  
+  [[dependencies.ad_astra_rocketed]]
+  modId = "forge"
+  mandatory = true
+  versionRange = "[47,)"
+  ordering = "NONE"
+  side = "BOTH"
+  
+  [[dependencies.ad_astra_rocketed]]
+  modId = "minecraft"
+  mandatory = true
+  versionRange = "[1.20.1,1.20.2)"
+  ordering = "NONE"
+  side = "BOTH"
+  
+  [[dependencies.ad_astra_rocketed]]
+  modId = "ad_astra"
+  mandatory = true
+  versionRange = "[1.15.18,)"
+  ordering = "AFTER"
+  side = "BOTH"
+  
+  [[dependencies.ad_astra_rocketed]]
+  modId = "resourcefullib"
+  mandatory = true
+  versionRange = "[2.1.23,)"
+  ordering = "NONE"
+  side = "BOTH"
+  === forge-jar META-INF/accesstransformer.cfg
+  public net.minecraft.client.model.geom.builders.LayerDefinition f_171559_
+  === fabric-jar fabric.mod.json
+  {
+    "schemaVersion": 1,
+    "id": "ad_astra_rocketed",
+    "version": "1.1.1",
+    "name": "Ad Astra: Rocketed",
+    "description": "Adds Tier 5, 6 and 7 rockets to Ad Astra.",
+    "authors": [
+      "celsiusqc"
+    ],
+    "contact": {
+      "homepage": "https://github.com/zachsai/AdAstraRocketed",
+      "sources": "https://github.com/zachsai/AdAstraRocketed",
+      "issues": "https://github.com/zachsai/AdAstraRocketed/issues"
+    },
+    "license": "All Rights Reserved",
+    "icon": "icon.png",
+    "environment": "*",
+    "entrypoints": {
+      "main": [
+        "net.celsiusqc.ad_astra_rocketed.fabric.AdAstraRocketedFabric"
+      ],
+      "client": [
+        "net.celsiusqc.ad_astra_rocketed.fabric.AdAstraRocketedFabricClient"
+      ]
+    },
+    "accessWidener": "ad_astra_rocketed.accesswidener",
+    "depends": {
+      "fabricloader": ">=0.15",
+      "minecraft": "~1.20.1",
+      "java": ">=17",
+      "fabric-api": "*",
+      "ad_astra": ">=1.15.18",
+      "resourcefullib": ">=2.1.23"
+    }
+  }
+  === fabric-jar ad_astra_rocketed.accesswidener
+  accessWidener	v2	intermediary
+  accessible	field	net/minecraft/class_5607	field_27723	Lnet/minecraft/class_5609;
+  === pack.mcmeta (forge jar; fabric jar identical: yes)
+  {
+    "pack": {
+      "description": "Ad Astra: Rocketed resources",
+      "pack_format": 15
+    }
+  }
+  === JSON parse + texture references
+    assets/ad_astra_rocketed/models/item/tier_6_rocket.json: parent=builtin/entity textures={}
+    assets/ad_astra_rocketed/models/item/tier_7_rocket.json: parent=builtin/entity textures={}
+  === JSON parse + texture references
+    assets/ad_astra_rocketed/models/item/tier_5_rocket.json: parent=builtin/entity textures=none (drawn by the rocket renderer)
+    assets/ad_astra_rocketed/models/item/tier_6_rocket.json: parent=builtin/entity textures=none (drawn by the rocket renderer)
+    assets/ad_astra_rocketed/models/item/tier_7_rocket.json: parent=builtin/entity textures=none (drawn by the rocket renderer)
+    ad_astra_rocketed-fabric-1.20.1-1.1.1.jar: 12 JSON files parsed, 0 failures; 7 texture refs checked (6 rocket sheets used by code, icon, model textures), missing: none
+    assets/ad_astra_rocketed/models/item/tier_5_rocket.json: parent=builtin/entity textures=none (drawn by the rocket renderer)
+    assets/ad_astra_rocketed/models/item/tier_6_rocket.json: parent=builtin/entity textures=none (drawn by the rocket renderer)
+    assets/ad_astra_rocketed/models/item/tier_7_rocket.json: parent=builtin/entity textures=none (drawn by the rocket renderer)
+    ad_astra_rocketed-forge-1.20.1-1.1.1.jar: 11 JSON files parsed, 0 failures; 7 texture refs checked (6 rocket sheets used by code, icon, model textures), missing: none
+  === carried-over files vs origin/1.21.1-neoforge (sha256, branch file and both jars)
+    IDENTICAL  icon.png  sha256 67c2a31ef66c521886c2032db96dfd13dc2dfb0d827bdddbcc69751301344047
+    IDENTICAL  assets/ad_astra_rocketed/textures/entity/rocket/tier_5_rocket.png  sha256 38ea2f5934065aa7b87206d7c0fdcf5ef11172e8bc7ece1e18a7a2ea986a12a1
+    IDENTICAL  assets/ad_astra_rocketed/textures/entity/rocket/tier_5_rocket_glow.png  sha256 d04cf312b10ec1518b61be2344fa5e7b4a276b566a45bb9426fa2e7ee86392af
+    IDENTICAL  assets/ad_astra_rocketed/textures/entity/rocket/tier_6_rocket.png  sha256 4387bd4ee7dacef7df75ed61ebfcbcbf1be0561578d3ed2af2443a33136b33b4
+    IDENTICAL  assets/ad_astra_rocketed/textures/entity/rocket/tier_6_rocket_glow.png  sha256 f8c82825bc07d24bfebe39d21a887d3671fb98c600653fa14deffdadc8b2cd2d
+    IDENTICAL  assets/ad_astra_rocketed/textures/entity/rocket/tier_7_rocket.png  sha256 c09879365761cfbe6aae88784e9a388723f753376808a146d9638c1149b25465
+    IDENTICAL  assets/ad_astra_rocketed/textures/entity/rocket/tier_7_rocket_glow.png  sha256 82b0fdb464c7f6ed9b3381d4e2c0806e26b86d8ade432d74918697d3b2b6ae43
+    IDENTICAL  assets/ad_astra_rocketed/models/item/tier_5_rocket.json  sha256 7e60e37d1ff3f07da000131b1744c0aca6d03c9b087f0de73f7332422a727709
+    IDENTICAL  assets/ad_astra_rocketed/models/item/tier_6_rocket.json  sha256 7e60e37d1ff3f07da000131b1744c0aca6d03c9b087f0de73f7332422a727709
+    IDENTICAL  assets/ad_astra_rocketed/models/item/tier_7_rocket.json  sha256 7e60e37d1ff3f07da000131b1744c0aca6d03c9b087f0de73f7332422a727709
+    IDENTICAL  assets/ad_astra_rocketed/lang/en_us.json  sha256 ba6e42c3b670e292c8a02c39981206f7d0f48c5ddfe729067a7530c80acca827
+
+Dedicated server boot (gradlew :forge:runServer and :fabric:runServer, eula accepted, fresh world, RCON for commands)
+  == forge
+    [01:19:10] [main/INFO] (ModDiscoverer) Found mod file ad-astra-WUGYX9Me.jar of type MOD with provider net.minecraftforge.fml.loading.moddiscovery.ClasspathLocator@410954b
+    [01:19:10] [main/INFO] (ModDiscoverer) Found mod file botarium-O7D6FTfW.jar of type MOD with provider net.minecraftforge.fml.loading.moddiscovery.ClasspathLocator@410954b
+    [01:19:10] [main/INFO] (ModDiscoverer) Found mod file resourceful-config-DERs8u7v.jar of type MOD with provider net.minecraftforge.fml.loading.moddiscovery.ClasspathLocator@410954b
+    [01:19:10] [main/INFO] (ModDiscoverer) Found mod file resourceful-lib-OhsHaCcW.jar of type MOD with provider net.minecraftforge.fml.loading.moddiscovery.ClasspathLocator@410954b
+    [01:19:42] [Server thread/INFO] [minecraft/DedicatedServer]: Done (19.134s)! For help, type "help"
+    [01:19:46] [Server thread/INFO] [minecraft/MinecraftServer]: Stopping server
+    grep for ad_astra_rocketed errors, Failed to load, Parsing error loading recipe, Couldn't parse, Couldn't load tag, Unknown registry: 0 hits
+    RCON (workbench at 0 100 0 is Ad Astra's own Tier 4 recipe as a control; slot 14 is the workbench's result preview):
+      > data get block 0 100 0 Items[{Slot:14b}] 
+        0, 100, 0 has the following block data: {Slot: 14b, id: "ad_astra:tier_4_rocket", Count: 1b}
+      > data get block 2 100 0 Items[{Slot:14b}] 
+        2, 100, 0 has the following block data: {Slot: 14b, id: "ad_astra_rocketed:tier_5_rocket", Count: 1b}
+      > data get block 4 100 0 Items[{Slot:14b}] 
+        4, 100, 0 has the following block data: {Slot: 14b, id: "ad_astra_rocketed:tier_6_rocket", Count: 1b}
+      > data get block 6 100 0 Items[{Slot:14b}] 
+        6, 100, 0 has the following block data: {Slot: 14b, id: "ad_astra_rocketed:tier_7_rocket", Count: 1b}
+      > summon ad_astra:tier_5_rocket 10 100 0 
+        Summoned new Tier 5 Rocket
+      > summon ad_astra:tier_6_rocket 13 100 0 
+        Summoned new Tier 6 Rocket
+      > summon ad_astra:tier_7_rocket 16 100 0 
+        Summoned new Tier 7 Rocket
+      > execute if entity @e[type=ad_astra:tier_5_rocket] 
+        Test passed, count: 1
+      > execute if entity @e[type=ad_astra:tier_6_rocket] 
+        Test passed, count: 1
+      > execute if entity @e[type=ad_astra:tier_7_rocket] 
+        Test passed, count: 1
+      > stop 
+        Stopping the server
+  == fabric
+    [01:20:03] [main/INFO] (FabricLoader) Loading 52 mods:
+    [01:20:34] [Server thread/INFO] (Minecraft) Done (20.181s)! For help, type "help"
+    [01:20:38] [Server thread/INFO] (Minecraft) Stopping server
+    	- ad_astra 1.15.18
+    	- ad_astra_rocketed 1.1.1
+    	- botarium 2.3.4
+    	- fabric-api 0.92.13+1.20.1
+    	- fabricloader 0.16.14
+    	- minecraft 1.20.1
+    	- resourcefulconfig 2.1.3
+    	- resourcefullib 2.1.29
+    	- team_reborn_energy 3.0.0
+    grep for ad_astra_rocketed errors, Failed to load, Parsing error loading recipe, Couldn't parse, Couldn't load tag, Unknown registry: 0 hits
+    RCON (workbench at 0 100 0 is Ad Astra's own Tier 4 recipe as a control; slot 14 is the workbench's result preview):
+      > data get block 0 100 0 Items[{Slot:14b}] 
+        0, 100, 0 has the following block data: {Slot: 14b, id: "ad_astra:tier_4_rocket", Count: 1b}
+      > data get block 2 100 0 Items[{Slot:14b}] 
+        2, 100, 0 has the following block data: {Slot: 14b, id: "ad_astra_rocketed:tier_5_rocket", Count: 1b}
+      > data get block 4 100 0 Items[{Slot:14b}] 
+        4, 100, 0 has the following block data: {Slot: 14b, id: "ad_astra_rocketed:tier_6_rocket", Count: 1b}
+      > data get block 6 100 0 Items[{Slot:14b}] 
+        6, 100, 0 has the following block data: {Slot: 14b, id: "ad_astra_rocketed:tier_7_rocket", Count: 1b}
+      > summon ad_astra:tier_5_rocket 10 100 0 
+        Summoned new Tier 5 Rocket
+      > summon ad_astra:tier_6_rocket 13 100 0 
+        Summoned new Tier 6 Rocket
+      > summon ad_astra:tier_7_rocket 16 100 0 
+        Summoned new Tier 7 Rocket
+      > execute if entity @e[type=ad_astra:tier_5_rocket] 
+        Test passed, count: 1
+      > execute if entity @e[type=ad_astra:tier_6_rocket] 
+        Test passed, count: 1
+      > execute if entity @e[type=ad_astra:tier_7_rocket] 
+        Test passed, count: 1
+      > stop 
+        Stopping the server
+  Notes: Fabric dev logs "No data fixer registered for ..." for our three rockets and for all of Ad Astra's own entities; this is a dev-only vanilla message. Both logs also show the offline authentication warnings and a blocked request to adastra.terrarium.earth (Ad Astra's own online check); neither affects loading.
+  Also run (same tests, all passed, 0 error hits): Ad Astra 1.15.21 (Forge 8EwzHQkx, Fabric 18wLDrwY) on both loaders via -Pad_astra_<loader>_modrinth_id; there our code was compiled against 1.15.21 too.
+  Forge recipe conditions were checked only in the "Planetary Tweaks set not installed" case (recipes load). The "set installed" case needs those mods and was not run.
+
+Clean-room check (script in a mktemp dir, not committed; old jars 1.0.0 to 1.0.6 both loaders incl. CurseForge 1.0.4 and 1.0.5, Cosmic Rocketry full git history, old main blobs)
+  Our files: 108 (44 tracked on branch, 32 in forge jar, 32 in fabric jar)
+  Comparison files: 611 (a old jars+entries 432, b cosmic blobs 89, c old main blobs 90)
+  
+  [1] SHA-256 exact matches
+    ALLOWED   branch:LICENSE-AdAstra == a-oldjar:ad_astra_rocketed-fabric-1.20.1-1.0.6/LICENSE-AdAstra, a-oldjar:ad_astra_rocketed-forge-1.20.1-1.0.6/LICENSE-AdAstra, c-oldmain:e91dc004b387336fb8ce0b052dfde5feeac0daed/LICENSE-AdAstra
+    ALLOWED   fabric-jar:LICENSE-AdAstra == a-oldjar:ad_astra_rocketed-fabric-1.20.1-1.0.6/LICENSE-AdAstra, a-oldjar:ad_astra_rocketed-forge-1.20.1-1.0.6/LICENSE-AdAstra, c-oldmain:e91dc004b387336fb8ce0b052dfde5feeac0daed/LICENSE-AdAstra
+    ALLOWED   forge-jar:LICENSE-AdAstra == a-oldjar:ad_astra_rocketed-fabric-1.20.1-1.0.6/LICENSE-AdAstra, a-oldjar:ad_astra_rocketed-forge-1.20.1-1.0.6/LICENSE-AdAstra, c-oldmain:e91dc004b387336fb8ce0b052dfde5feeac0daed/LICENSE-AdAstra
+  
+  [2] Classes
+    our classes: 11; old-jar classes: 154 (21 distinct names)
+    same class names in old jars: net/celsiusqc/ad_astra_rocketed/fabric/AdAstraRocketedFabric.class, net/celsiusqc/ad_astra_rocketed/forge/AdAstraRocketedForge.class
+    byte-identical class files: none
+    max javap -c similarity of each of our classes against EVERY old-jar class (difflib ratio):
+      0.047  fabric-jar:net/celsiusqc/ad_astra_rocketed/client/GlowCapture$Copier.class  (closest: a-oldjar:ad_astra_rocketed-forge-1.20.1-1.0.3/net/celsiusqc/ad_astra_rocketed/client/AdAstraRocketedClient.class)
+      0.051  fabric-jar:net/celsiusqc/ad_astra_rocketed/client/GlowCapture.class  (closest: a-oldjar:ad_astra_rocketed-forge-1.20.1-1.0.3/net/celsiusqc/ad_astra_rocketed/client/AdAstraRocketedClient.class)
+      0.049  fabric-jar:net/celsiusqc/ad_astra_rocketed/client/RocketedRocketModels.class  (closest: a-oldjar:ad_astra_rocketed-forge-1.20.1-1.0.3/net/celsiusqc/ad_astra_rocketed/client/AdAstraRocketedClient.class)
+      0.100  fabric-jar:net/celsiusqc/ad_astra_rocketed/client/RocketedRocketRenderer$ItemRenderer.class  (closest: a-oldjar:ad_astra_rocketed-fabric-1.20.1-1.0.0/net/celsiusqc/ad_astra_rocketed/fabric/AdAstraRocketedFabric.class)
+      0.121  fabric-jar:net/celsiusqc/ad_astra_rocketed/client/RocketedRocketRenderer.class  (closest: a-oldjar:ad_astra_rocketed-forge-1.20.1-1.0.3/net/celsiusqc/ad_astra_rocketed/client/forge/AdAstraRocketedClientForge.class)
+      0.208  fabric-jar:net/celsiusqc/ad_astra_rocketed/fabric/AdAstraRocketedFabric.class  (closest: a-oldjar:ad_astra_rocketed-forge-1.20.1-1.0.3/net/celsiusqc/ad_astra_rocketed/client/forge/AdAstraRocketedClientForge.class)
+      0.184  fabric-jar:net/celsiusqc/ad_astra_rocketed/fabric/AdAstraRocketedFabricClient.class  (closest: a-oldjar:ad_astra_rocketed-forge-1.20.1-1.0.3/net/celsiusqc/ad_astra_rocketed/common/tags/AdAstraRocketed.class)
+      0.233  fabric-jar:net/celsiusqc/ad_astra_rocketed/registry/RocketTier$1.class  (closest: a-oldjar:ad_astra_rocketed-forge-1.20.1-1.0.3/net/celsiusqc/ad_astra_rocketed/client/forge/AdAstraRocketedClientForge.class)
+      0.093  fabric-jar:net/celsiusqc/ad_astra_rocketed/registry/RocketTier.class  (closest: a-oldjar:ad_astra_rocketed-forge-1.20.1-1.0.3/net/celsiusqc/ad_astra_rocketed/client/AdAstraRocketedClient.class)
+      0.047  forge-jar:net/celsiusqc/ad_astra_rocketed/client/GlowCapture$Copier.class  (closest: a-oldjar:ad_astra_rocketed-forge-1.20.1-1.0.3/net/celsiusqc/ad_astra_rocketed/client/AdAstraRocketedClient.class)
+      0.051  forge-jar:net/celsiusqc/ad_astra_rocketed/client/GlowCapture.class  (closest: a-oldjar:ad_astra_rocketed-forge-1.20.1-1.0.3/net/celsiusqc/ad_astra_rocketed/client/AdAstraRocketedClient.class)
+      0.049  forge-jar:net/celsiusqc/ad_astra_rocketed/client/RocketedRocketModels.class  (closest: a-oldjar:ad_astra_rocketed-forge-1.20.1-1.0.3/net/celsiusqc/ad_astra_rocketed/client/AdAstraRocketedClient.class)
+      0.100  forge-jar:net/celsiusqc/ad_astra_rocketed/client/RocketedRocketRenderer$ItemRenderer.class  (closest: a-oldjar:ad_astra_rocketed-fabric-1.20.1-1.0.0/net/celsiusqc/ad_astra_rocketed/fabric/AdAstraRocketedFabric.class)
+      0.121  forge-jar:net/celsiusqc/ad_astra_rocketed/client/RocketedRocketRenderer.class  (closest: a-oldjar:ad_astra_rocketed-forge-1.20.1-1.0.3/net/celsiusqc/ad_astra_rocketed/client/forge/AdAstraRocketedClientForge.class)
+      0.119  forge-jar:net/celsiusqc/ad_astra_rocketed/forge/AdAstraRocketedForge.class  (closest: a-oldjar:ad_astra_rocketed-forge-1.20.1-1.0.3/net/celsiusqc/ad_astra_rocketed/client/forge/AdAstraRocketedClientForge.class)
+      0.145  forge-jar:net/celsiusqc/ad_astra_rocketed/forge/RocketedForgeClient.class  (closest: a-oldjar:ad_astra_rocketed-forge-1.20.1-1.0.3/net/celsiusqc/ad_astra_rocketed/client/forge/AdAstraRocketedClientForge.class)
+      0.233  forge-jar:net/celsiusqc/ad_astra_rocketed/registry/RocketTier$1.class  (closest: a-oldjar:ad_astra_rocketed-forge-1.20.1-1.0.3/net/celsiusqc/ad_astra_rocketed/client/forge/AdAstraRocketedClientForge.class)
+      0.093  forge-jar:net/celsiusqc/ad_astra_rocketed/registry/RocketTier.class  (closest: a-oldjar:ad_astra_rocketed-forge-1.20.1-1.0.3/net/celsiusqc/ad_astra_rocketed/client/AdAstraRocketedClient.class)
+  
+  [3] Java source similarity vs every .java blob in Cosmic Rocketry history (b) and old main (c)
+    8 of our .java files vs 51 .java blobs
+      0.256  branch:fabric/src/main/java/net/celsiusqc/ad_astra_rocketed/fabric/AdAstraRocketedFabric.java  vs  b-cosmic:d089aa312b7e029ef3b812cc1f1d02776d89521d/CosmicRocket.java
+      0.242  branch:fabric/src/main/java/net/celsiusqc/ad_astra_rocketed/fabric/AdAstraRocketedFabricClient.java  vs  c-oldmain:47ef0ff6a899ab3ae3804095829f3f33f764d680/AdAstraRocketedClientFabric.java
+      0.242  branch:fabric/src/main/java/net/celsiusqc/ad_astra_rocketed/fabric/AdAstraRocketedFabricClient.java  vs  b-cosmic:2569de42dc27d66841e20a8e773ed3ef29d9b8cd/CosmicRocketryClientFabric.java
+      0.207  branch:forge/src/main/java/net/celsiusqc/ad_astra_rocketed/forge/RocketedForgeClient.java  vs  c-oldmain:8794f1400b72cb37cb7fd0747a510267a21979ed/AdAstraRocketedClientForge.java
+      0.207  branch:fabric/src/main/java/net/celsiusqc/ad_astra_rocketed/fabric/AdAstraRocketedFabricClient.java  vs  c-oldmain:5ee2a10ecc2f18516bdb7d71188936d8ee2a51bc/AdAstraRocketedFabric.java
+    flagged (>=0.30): 0
+  
+  [4] PNG identical opaque pixels vs every PNG of the same size in a+b+c
+    21 of our PNG entries vs 60 PNGs
+      0.00%  branch:common/src/main/resources/assets/ad_astra_rocketed/textures/entity/rocket/tier_5_rocket.png  128x128  (max vs c-oldmain:08622243827570639df1c76755b7eae06b98b17e/tier_5_rocket.png)
+      0.00%  branch:common/src/main/resources/assets/ad_astra_rocketed/textures/entity/rocket/tier_5_rocket_glow.png  128x128  (max vs c-oldmain:08622243827570639df1c76755b7eae06b98b17e/tier_5_rocket.png)
+      0.00%  branch:common/src/main/resources/assets/ad_astra_rocketed/textures/entity/rocket/tier_6_rocket.png  128x128  (max vs c-oldmain:08622243827570639df1c76755b7eae06b98b17e/tier_5_rocket.png)
+      0.00%  branch:common/src/main/resources/assets/ad_astra_rocketed/textures/entity/rocket/tier_6_rocket_glow.png  128x128  (max vs c-oldmain:08622243827570639df1c76755b7eae06b98b17e/tier_5_rocket.png)
+      0.00%  branch:common/src/main/resources/assets/ad_astra_rocketed/textures/entity/rocket/tier_7_rocket.png  128x128  (max vs c-oldmain:08622243827570639df1c76755b7eae06b98b17e/tier_5_rocket.png)
+      0.00%  branch:common/src/main/resources/assets/ad_astra_rocketed/textures/entity/rocket/tier_7_rocket_glow.png  128x128  (max vs c-oldmain:08622243827570639df1c76755b7eae06b98b17e/tier_5_rocket.png)
+      0.00%  branch:common/src/main/resources/icon.png  512x512  (max vs (no same-size PNG))
+      0.00%  fabric-jar:assets/ad_astra_rocketed/textures/entity/rocket/tier_5_rocket.png  128x128  (max vs c-oldmain:08622243827570639df1c76755b7eae06b98b17e/tier_5_rocket.png)
+      0.00%  fabric-jar:assets/ad_astra_rocketed/textures/entity/rocket/tier_5_rocket_glow.png  128x128  (max vs c-oldmain:08622243827570639df1c76755b7eae06b98b17e/tier_5_rocket.png)
+      0.00%  fabric-jar:assets/ad_astra_rocketed/textures/entity/rocket/tier_6_rocket.png  128x128  (max vs c-oldmain:08622243827570639df1c76755b7eae06b98b17e/tier_5_rocket.png)
+      0.00%  fabric-jar:assets/ad_astra_rocketed/textures/entity/rocket/tier_6_rocket_glow.png  128x128  (max vs c-oldmain:08622243827570639df1c76755b7eae06b98b17e/tier_5_rocket.png)
+      0.00%  fabric-jar:assets/ad_astra_rocketed/textures/entity/rocket/tier_7_rocket.png  128x128  (max vs c-oldmain:08622243827570639df1c76755b7eae06b98b17e/tier_5_rocket.png)
+      0.00%  fabric-jar:assets/ad_astra_rocketed/textures/entity/rocket/tier_7_rocket_glow.png  128x128  (max vs c-oldmain:08622243827570639df1c76755b7eae06b98b17e/tier_5_rocket.png)
+      0.00%  fabric-jar:icon.png  512x512  (max vs (no same-size PNG))
+      0.00%  forge-jar:assets/ad_astra_rocketed/textures/entity/rocket/tier_5_rocket.png  128x128  (max vs c-oldmain:08622243827570639df1c76755b7eae06b98b17e/tier_5_rocket.png)
+      0.00%  forge-jar:assets/ad_astra_rocketed/textures/entity/rocket/tier_5_rocket_glow.png  128x128  (max vs c-oldmain:08622243827570639df1c76755b7eae06b98b17e/tier_5_rocket.png)
+      0.00%  forge-jar:assets/ad_astra_rocketed/textures/entity/rocket/tier_6_rocket.png  128x128  (max vs c-oldmain:08622243827570639df1c76755b7eae06b98b17e/tier_5_rocket.png)
+      0.00%  forge-jar:assets/ad_astra_rocketed/textures/entity/rocket/tier_6_rocket_glow.png  128x128  (max vs c-oldmain:08622243827570639df1c76755b7eae06b98b17e/tier_5_rocket.png)
+      0.00%  forge-jar:assets/ad_astra_rocketed/textures/entity/rocket/tier_7_rocket.png  128x128  (max vs c-oldmain:08622243827570639df1c76755b7eae06b98b17e/tier_5_rocket.png)
+      0.00%  forge-jar:assets/ad_astra_rocketed/textures/entity/rocket/tier_7_rocket_glow.png  128x128  (max vs c-oldmain:08622243827570639df1c76755b7eae06b98b17e/tier_5_rocket.png)
+      0.00%  forge-jar:icon.png  512x512  (max vs (no same-size PNG))
+  
+  [5] Text files identical after whitespace / key-order normalisation
+    forbidden: none
+    functional data match (content fully fixed by the brief: names in en_us.json, fuel tag value):
+      branch:common/src/main/resources/assets/ad_astra_rocketed/lang/en_us.json same content as a-oldjar:ad_astra_rocketed-fabric-1.20.1-1.0.6/assets/ad_astra_rocketed/lang/en_us.json, a-oldjar:ad_astra_rocketed-forge-1.20.1-1.0.6/assets/ad_astra_rocketed/lang/en_us.json, c-oldmain:5aa3fbaa85ecaca9eea259351f1cbe8366aed708/en_us.json
+      branch:common/src/main/resources/data/ad_astra_rocketed/tags/fluids/tier_5_rocket_fuel.json same content as a-oldjar:ad_astra_rocketed-fabric-1.20.1-1.0.0/data/ad_astra_rocketed/tags/fluids/tier_5_rocket_fuel.json, a-oldjar:ad_astra_rocketed-fabric-1.20.1-1.0.0/data/ad_astra_rocketed/tags/fluids/tier_6_rocket_fuel.json, a-oldjar:ad_astra_rocketed-fabric-1.20.1-1.0.0/data/ad_astra_rocketed/tags/fluids/tier_7_rocket_fuel.json ...
+      branch:common/src/main/resources/data/ad_astra_rocketed/tags/fluids/tier_6_rocket_fuel.json same content as a-oldjar:ad_astra_rocketed-fabric-1.20.1-1.0.0/data/ad_astra_rocketed/tags/fluids/tier_5_rocket_fuel.json, a-oldjar:ad_astra_rocketed-fabric-1.20.1-1.0.0/data/ad_astra_rocketed/tags/fluids/tier_6_rocket_fuel.json, a-oldjar:ad_astra_rocketed-fabric-1.20.1-1.0.0/data/ad_astra_rocketed/tags/fluids/tier_7_rocket_fuel.json ...
+      branch:common/src/main/resources/data/ad_astra_rocketed/tags/fluids/tier_7_rocket_fuel.json same content as a-oldjar:ad_astra_rocketed-fabric-1.20.1-1.0.0/data/ad_astra_rocketed/tags/fluids/tier_5_rocket_fuel.json, a-oldjar:ad_astra_rocketed-fabric-1.20.1-1.0.0/data/ad_astra_rocketed/tags/fluids/tier_6_rocket_fuel.json, a-oldjar:ad_astra_rocketed-fabric-1.20.1-1.0.0/data/ad_astra_rocketed/tags/fluids/tier_7_rocket_fuel.json ...
+      fabric-jar:assets/ad_astra_rocketed/lang/en_us.json same content as a-oldjar:ad_astra_rocketed-fabric-1.20.1-1.0.6/assets/ad_astra_rocketed/lang/en_us.json, a-oldjar:ad_astra_rocketed-forge-1.20.1-1.0.6/assets/ad_astra_rocketed/lang/en_us.json, c-oldmain:5aa3fbaa85ecaca9eea259351f1cbe8366aed708/en_us.json
+      fabric-jar:data/ad_astra_rocketed/tags/fluids/tier_5_rocket_fuel.json same content as a-oldjar:ad_astra_rocketed-fabric-1.20.1-1.0.0/data/ad_astra_rocketed/tags/fluids/tier_5_rocket_fuel.json, a-oldjar:ad_astra_rocketed-fabric-1.20.1-1.0.0/data/ad_astra_rocketed/tags/fluids/tier_6_rocket_fuel.json, a-oldjar:ad_astra_rocketed-fabric-1.20.1-1.0.0/data/ad_astra_rocketed/tags/fluids/tier_7_rocket_fuel.json ...
+      fabric-jar:data/ad_astra_rocketed/tags/fluids/tier_6_rocket_fuel.json same content as a-oldjar:ad_astra_rocketed-fabric-1.20.1-1.0.0/data/ad_astra_rocketed/tags/fluids/tier_5_rocket_fuel.json, a-oldjar:ad_astra_rocketed-fabric-1.20.1-1.0.0/data/ad_astra_rocketed/tags/fluids/tier_6_rocket_fuel.json, a-oldjar:ad_astra_rocketed-fabric-1.20.1-1.0.0/data/ad_astra_rocketed/tags/fluids/tier_7_rocket_fuel.json ...
+      fabric-jar:data/ad_astra_rocketed/tags/fluids/tier_7_rocket_fuel.json same content as a-oldjar:ad_astra_rocketed-fabric-1.20.1-1.0.0/data/ad_astra_rocketed/tags/fluids/tier_5_rocket_fuel.json, a-oldjar:ad_astra_rocketed-fabric-1.20.1-1.0.0/data/ad_astra_rocketed/tags/fluids/tier_6_rocket_fuel.json, a-oldjar:ad_astra_rocketed-fabric-1.20.1-1.0.0/data/ad_astra_rocketed/tags/fluids/tier_7_rocket_fuel.json ...
+      forge-jar:assets/ad_astra_rocketed/lang/en_us.json same content as a-oldjar:ad_astra_rocketed-fabric-1.20.1-1.0.6/assets/ad_astra_rocketed/lang/en_us.json, a-oldjar:ad_astra_rocketed-forge-1.20.1-1.0.6/assets/ad_astra_rocketed/lang/en_us.json, c-oldmain:5aa3fbaa85ecaca9eea259351f1cbe8366aed708/en_us.json
+      forge-jar:data/ad_astra_rocketed/tags/fluids/tier_5_rocket_fuel.json same content as a-oldjar:ad_astra_rocketed-fabric-1.20.1-1.0.0/data/ad_astra_rocketed/tags/fluids/tier_5_rocket_fuel.json, a-oldjar:ad_astra_rocketed-fabric-1.20.1-1.0.0/data/ad_astra_rocketed/tags/fluids/tier_6_rocket_fuel.json, a-oldjar:ad_astra_rocketed-fabric-1.20.1-1.0.0/data/ad_astra_rocketed/tags/fluids/tier_7_rocket_fuel.json ...
+      forge-jar:data/ad_astra_rocketed/tags/fluids/tier_6_rocket_fuel.json same content as a-oldjar:ad_astra_rocketed-fabric-1.20.1-1.0.0/data/ad_astra_rocketed/tags/fluids/tier_5_rocket_fuel.json, a-oldjar:ad_astra_rocketed-fabric-1.20.1-1.0.0/data/ad_astra_rocketed/tags/fluids/tier_6_rocket_fuel.json, a-oldjar:ad_astra_rocketed-fabric-1.20.1-1.0.0/data/ad_astra_rocketed/tags/fluids/tier_7_rocket_fuel.json ...
+      forge-jar:data/ad_astra_rocketed/tags/fluids/tier_7_rocket_fuel.json same content as a-oldjar:ad_astra_rocketed-fabric-1.20.1-1.0.0/data/ad_astra_rocketed/tags/fluids/tier_5_rocket_fuel.json, a-oldjar:ad_astra_rocketed-fabric-1.20.1-1.0.0/data/ad_astra_rocketed/tags/fluids/tier_6_rocket_fuel.json, a-oldjar:ad_astra_rocketed-fabric-1.20.1-1.0.0/data/ad_astra_rocketed/tags/fluids/tier_7_rocket_fuel.json ...
+    functional data match (recipe ingredient lists, allowed):
+      branch:common/src/main/resources/data/ad_astra_rocketed/recipes/nasa_workbench/tier_5_rocket_from_nasa_workbench.json same ingredients as a-oldjar:ad_astra_rocketed-fabric-1.20.1-1.0.0/data/ad_astra_rocketed/recipes/nasa_workbench/tier_5_rocket_from_nasa_workbench.json, a-oldjar:ad_astra_rocketed-fabric-1.20.1-1.0.1/data/ad_astra_rocketed/recipes/nasa_workbench/tier_5_rocket_from_nasa_workbench.json, a-oldjar:ad_astra_rocketed-fabric-1.20.1-1.0.2/data/ad_astra_rocketed/recipes/nasa_workbench/tier_5_rocket_from_nasa_workbench.json ...
+      branch:common/src/main/resources/data/ad_astra_rocketed/recipes/nasa_workbench/tier_6_rocket_from_nasa_workbench.json same ingredients as a-oldjar:ad_astra_rocketed-fabric-1.20.1-1.0.0/data/ad_astra_rocketed/recipes/nasa_workbench/tier_6_rocket_from_nasa_workbench.json, a-oldjar:ad_astra_rocketed-fabric-1.20.1-1.0.1/data/ad_astra_rocketed/recipes/nasa_workbench/tier_6_rocket_from_nasa_workbench.json, a-oldjar:ad_astra_rocketed-fabric-1.20.1-1.0.2/data/ad_astra_rocketed/recipes/nasa_workbench/tier_6_rocket_from_nasa_workbench.json ...
+      branch:common/src/main/resources/data/ad_astra_rocketed/recipes/nasa_workbench/tier_7_rocket_from_nasa_workbench.json same ingredients as a-oldjar:ad_astra_rocketed-fabric-1.20.1-1.0.0/data/ad_astra_rocketed/recipes/nasa_workbench/tier_7_rocket_from_nasa_workbench.json, a-oldjar:ad_astra_rocketed-fabric-1.20.1-1.0.1/data/ad_astra_rocketed/recipes/nasa_workbench/tier_7_rocket_from_nasa_workbench.json, a-oldjar:ad_astra_rocketed-fabric-1.20.1-1.0.2/data/ad_astra_rocketed/recipes/nasa_workbench/tier_7_rocket_from_nasa_workbench.json ...
+      fabric-jar:data/ad_astra_rocketed/recipes/nasa_workbench/tier_5_rocket_from_nasa_workbench.json same ingredients as a-oldjar:ad_astra_rocketed-fabric-1.20.1-1.0.0/data/ad_astra_rocketed/recipes/nasa_workbench/tier_5_rocket_from_nasa_workbench.json, a-oldjar:ad_astra_rocketed-fabric-1.20.1-1.0.1/data/ad_astra_rocketed/recipes/nasa_workbench/tier_5_rocket_from_nasa_workbench.json, a-oldjar:ad_astra_rocketed-fabric-1.20.1-1.0.2/data/ad_astra_rocketed/recipes/nasa_workbench/tier_5_rocket_from_nasa_workbench.json ...
+      fabric-jar:data/ad_astra_rocketed/recipes/nasa_workbench/tier_6_rocket_from_nasa_workbench.json same ingredients as a-oldjar:ad_astra_rocketed-fabric-1.20.1-1.0.0/data/ad_astra_rocketed/recipes/nasa_workbench/tier_6_rocket_from_nasa_workbench.json, a-oldjar:ad_astra_rocketed-fabric-1.20.1-1.0.1/data/ad_astra_rocketed/recipes/nasa_workbench/tier_6_rocket_from_nasa_workbench.json, a-oldjar:ad_astra_rocketed-fabric-1.20.1-1.0.2/data/ad_astra_rocketed/recipes/nasa_workbench/tier_6_rocket_from_nasa_workbench.json ...
+      fabric-jar:data/ad_astra_rocketed/recipes/nasa_workbench/tier_7_rocket_from_nasa_workbench.json same ingredients as a-oldjar:ad_astra_rocketed-fabric-1.20.1-1.0.0/data/ad_astra_rocketed/recipes/nasa_workbench/tier_7_rocket_from_nasa_workbench.json, a-oldjar:ad_astra_rocketed-fabric-1.20.1-1.0.1/data/ad_astra_rocketed/recipes/nasa_workbench/tier_7_rocket_from_nasa_workbench.json, a-oldjar:ad_astra_rocketed-fabric-1.20.1-1.0.2/data/ad_astra_rocketed/recipes/nasa_workbench/tier_7_rocket_from_nasa_workbench.json ...
+      forge-jar:data/ad_astra_rocketed/recipes/nasa_workbench/tier_5_rocket_from_nasa_workbench.json same ingredients as a-oldjar:ad_astra_rocketed-fabric-1.20.1-1.0.0/data/ad_astra_rocketed/recipes/nasa_workbench/tier_5_rocket_from_nasa_workbench.json, a-oldjar:ad_astra_rocketed-fabric-1.20.1-1.0.1/data/ad_astra_rocketed/recipes/nasa_workbench/tier_5_rocket_from_nasa_workbench.json, a-oldjar:ad_astra_rocketed-fabric-1.20.1-1.0.2/data/ad_astra_rocketed/recipes/nasa_workbench/tier_5_rocket_from_nasa_workbench.json ...
+      forge-jar:data/ad_astra_rocketed/recipes/nasa_workbench/tier_6_rocket_from_nasa_workbench.json same ingredients as a-oldjar:ad_astra_rocketed-fabric-1.20.1-1.0.0/data/ad_astra_rocketed/recipes/nasa_workbench/tier_6_rocket_from_nasa_workbench.json, a-oldjar:ad_astra_rocketed-fabric-1.20.1-1.0.1/data/ad_astra_rocketed/recipes/nasa_workbench/tier_6_rocket_from_nasa_workbench.json, a-oldjar:ad_astra_rocketed-fabric-1.20.1-1.0.2/data/ad_astra_rocketed/recipes/nasa_workbench/tier_6_rocket_from_nasa_workbench.json ...
+      forge-jar:data/ad_astra_rocketed/recipes/nasa_workbench/tier_7_rocket_from_nasa_workbench.json same ingredients as a-oldjar:ad_astra_rocketed-fabric-1.20.1-1.0.0/data/ad_astra_rocketed/recipes/nasa_workbench/tier_7_rocket_from_nasa_workbench.json, a-oldjar:ad_astra_rocketed-fabric-1.20.1-1.0.1/data/ad_astra_rocketed/recipes/nasa_workbench/tier_7_rocket_from_nasa_workbench.json, a-oldjar:ad_astra_rocketed-fabric-1.20.1-1.0.2/data/ad_astra_rocketed/recipes/nasa_workbench/tier_7_rocket_from_nasa_workbench.json ...
+  
+  [6] "cosmic" mentions
+    git grep -i cosmic on branch: 0 hits
+    text files in both jars containing "cosmic": 0 hits
+    class files in both jars containing "cosmic": 0 hits
+  
+  Forbidden matches:
+    none
+  
+  CLEAN-ROOM RESULT: PASS (0 forbidden matches)
+
+Commits (author and committer: celsiusqc <63996164+zachsai@users.noreply.github.com>)
+  889143f Remove the old 1.20.1 project files
+  c471872 Add a fresh 1.20.1 Forge and Fabric version of Ad Astra: Rocketed
+  (on cleanroom-build-1.20.1 only) Build-only CI and clean-room report for the 1.20.1 test jars (not part of the pull request)
+
+Push results
+  cleanroom/1.20.1: new branch pushed, HEAD c4718725bec748d181be6b1322da8ae502dd76be
+  cleanroom-build-1.20.1: pushed with this report
+
+Footer check
+  git log origin/main..HEAD --format=%B: no attribution trailers, no links, no dashes; tracked files contain no such mentions either.
+  git status --porcelain before each push: empty.
+
+Not done or blocked
+  No client or in-game test (rendering, glow, item renderers and the creative tab are untested in a game).
+  Forge recipe conditions not tested with the full Planetary Tweaks set installed.
+  Cosmic Rocketry jar not gathered (not on Modrinth; api.curseforge.com blocked in this environment); its git history was used.
+  No pull request opened, nothing merged, published or tagged.
