@@ -4,14 +4,15 @@ name: Supersedes
 # "Supersedes: #N (keep-for-reference)", comment on #N and then close it,
 # or label it "superseded" so it stays open for reference.
 #
-# pull_request_target runs the version of this file on the default branch, so
-# merges into release or prototype branches are handled too. The daily
+# pull_request runs on close, and the job only continues when the PR was
+# merged. GitHub blocks pull_request_target on public repos by default, so
+# this repo uses the normal pull_request trigger instead. The daily
 # schedule and the manual run are a safety net: they scan every PR merged in
 # the last 30 days on any base branch and finish anything the merge event
 # missed. A hidden marker in the comment keeps repeat runs from acting twice.
 
 on:
-  pull_request_target:
+  pull_request:
     types: [closed]
   schedule:
     - cron: "17 9 * * *"
@@ -28,7 +29,7 @@ concurrency:
 
 jobs:
   supersedes:
-    if: github.event_name != 'pull_request_target' || github.event.pull_request.merged == true
+    if: github.event_name != 'pull_request' || github.event.pull_request.merged == true
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
