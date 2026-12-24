@@ -98,6 +98,8 @@ jobs:
                           fence = None
                   elif in_comment:
                       in_comment = "-->" not in line or line.rfind("<!--") > line.rfind("-->")
+                  elif re.match(r"\s*(?:`{3}|~{3})", line) and not f:
+                      return
                   elif f:
                       if line[0] not in "`~":
                           return  # indented or list fence: its end is ambiguous, ignore the rest
