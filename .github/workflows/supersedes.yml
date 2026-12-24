@@ -5,7 +5,7 @@ name: Supersedes
 # or label it "superseded" so it stays open for reference.
 #
 # pull_request_target runs the version of this file on the default branch, so
-# merges into release or prototype branches are handled too. The hourly
+# merges into release or prototype branches are handled too. The daily
 # schedule and the manual run are a safety net: they scan every PR merged in
 # the last 30 days on any base branch and finish anything the merge event
 # missed. A hidden marker in the comment keeps repeat runs from acting twice.
@@ -14,7 +14,7 @@ on:
   pull_request_target:
     types: [closed]
   schedule:
-    - cron: "17 * * * *"
+    - cron: "17 9 * * *"
   workflow_dispatch:
 
 permissions:
