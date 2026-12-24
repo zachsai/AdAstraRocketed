@@ -2,7 +2,7 @@ name: Supersedes
 
 # When a merged pull request says "Supersedes: #N (close)" or
 # "Supersedes: #N (keep-for-reference)", comment on #N and then close it,
-# or label it "superseded" and turn it back into a draft.
+# or label it "superseded" so it stays open for reference.
 #
 # pull_request_target runs the version of this file on the default branch, so
 # merges into release or prototype branches are handled too. The hourly
@@ -18,7 +18,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write  # required: GITHUB_TOKEN cannot convert a PR to draft without it
+  contents: read
   pull-requests: write
   issues: write
 
@@ -124,12 +124,6 @@ jobs:
               })
 
 
-          def to_draft(node_id):
-              q = ("mutation($id: ID!) { convertPullRequestToDraft(input: {pullRequestId: $id}) "
-                   "{ pullRequest { isDraft } } }")
-              gh("api", "graphql", "-f", f"query={q}", "-f", f"id={node_id}")
-
-
           def merged_date(pr):
               t = dt.datetime.fromisoformat(pr["merged_at"].replace("Z", "+00:00"))
               return t.astimezone(PACIFIC).strftime("%Y-%m-%d")
@@ -143,8 +137,6 @@ jobs:
               ensure_label()
               if LABEL not in [l["name"] for l in old.get("labels", [])]:
                   api(f"repos/{REPO}/issues/{n}/labels", "POST", {"labels": [LABEL]})
-              if not old.get("draft"):
-                  to_draft(old["node_id"])
 
 
           def handle(m, n, action):
@@ -159,7 +151,7 @@ jobs:
                   print(f"#{by}: #{n} is already {state}, skipped")
                   return
               if has_marker(n, by):
-                  # Already commented. Still finish the close/label/draft step in case an
+                  # Already commented. Still finish the close/label step in case an
                   # earlier run stopped halfway.
                   finish(old, action)
                   print(f"#{by}: #{n} already commented, checked it is {action}")
@@ -170,7 +162,7 @@ jobs:
               if action == "close":
                   print(f"#{by}: commented on #{n} and closed it")
               else:
-                  print(f"#{by}: commented on #{n}, labeled it {LABEL} and made it a draft")
+                  print(f"#{by}: commented on #{n}, labeled it {LABEL}")
 
 
           failures = 0
