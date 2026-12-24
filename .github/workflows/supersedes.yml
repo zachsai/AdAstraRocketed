@@ -4,14 +4,20 @@ name: Supersedes
 # "Supersedes: #N (keep-for-reference)", comment on #N and then close it,
 # or label it "superseded" so it stays open for reference.
 #
-# pull_request_target runs the version of this file on the default branch, so
-# merges into release or prototype branches are handled too. The daily
+# pull_request runs on close, and the job only continues when the PR was
+# merged. GitHub blocks pull_request_target on public repos by default, so
+# this repo uses the normal pull_request trigger instead. The daily
 # schedule and the manual run are a safety net: they scan every PR merged in
 # the last 30 days on any base branch and finish anything the merge event
 # missed. A hidden marker in the comment keeps repeat runs from acting twice.
+#
+# Safety rules: only PRs whose branch lives in this repository count (not
+# forks), lines inside code blocks or HTML comments are ignored, the scan
+# goes by merge date, and reopening the old PR (or removing its label) by
+# hand is respected.
 
 on:
-  pull_request_target:
+  pull_request:
     types: [closed]
   schedule:
     - cron: "17 9 * * *"
@@ -28,7 +34,7 @@ concurrency:
 
 jobs:
   supersedes:
-    if: github.event_name != 'pull_request_target' || github.event.pull_request.merged == true
+    if: github.event_name != 'pull_request' || github.event.pull_request.merged == true
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -52,10 +58,11 @@ jobs:
           LOOKBACK = dt.timedelta(days=int(os.environ.get("LOOKBACK_DAYS", "30")))
           # Matches "Supersedes: #12 (close)" or "- Supersedes: #12 (keep-for-reference)".
           LINE = re.compile(
-              r"^\s*(?:[-*+]\s+)?(?:\*\*)?supersedes(?:\*\*)?\s*:\s*#(\d+)\s*"
+              r"^ {0,3}(?:[-*+]\s+)?(?:\*\*)?supersedes(?:\*\*)?\s*:\s*#(\d+)\s*"
               r"\(\s*(close|keep-for-reference)\s*\)\s*$",
               re.IGNORECASE,
           )
+          FENCE = re.compile(r"^\s*(`{3,}(?=[^`]*$)|~{3,})(.*)$")
           MARKER = "<!-- supersedes-automation: handled -->"
           LABEL = "superseded"
           PACIFIC = ZoneInfo("America/Los_Angeles")
@@ -80,17 +87,45 @@ jobs:
               return [item for page in json.loads(res.stdout) for item in page]
 
 
+          def visible_lines(body):
+              """Lines outside fenced code blocks and HTML comments."""
+              fence = None
+              in_comment = False
+              for line in body.splitlines():
+                  f = FENCE.match(line)
+                  if fence:
+                      if f and f[1].startswith(fence) and not f[2].strip():
+                          fence = None
+                  elif in_comment:
+                      in_comment = "-->" not in line
+                  elif f:
+                      fence = f[1]
+                  else:
+                      yield line
+                      text = re.sub(r"`[^`]*`", "", line)
+                      in_comment = text.rfind("<!--") > text.rfind("-->")
+
+
           def parse(body):
               found = {}
-              for line in (body or "").splitlines():
+              for line in visible_lines(body or ""):
                   m = LINE.match(line)
                   if m:
                       found[int(m.group(1))] = m.group(2).lower()
               return found
 
 
+          def parse_time(value):
+              return dt.datetime.fromisoformat(value.replace("Z", "+00:00"))
+
+
+          def from_this_repo(pr):
+              # A fork author can edit their own PR description, even after merge.
+              return ((pr["head"].get("repo") or {}).get("full_name")) == REPO
+
+
           def merged_prs():
-              if os.environ["EVENT_NAME"] == "pull_request_target":
+              if os.environ["EVENT_NAME"] in ("pull_request", "pull_request_target"):
                   n = os.environ["EVENT_PR_NUMBER"]
                   pr = json.loads(api(f"repos/{REPO}/pulls/{n}").stdout)
                   return [pr] if pr.get("merged_at") else []
@@ -98,18 +133,31 @@ jobs:
               out = []
               url = f"repos/{REPO}/pulls?state=closed&sort=updated&direction=desc&per_page=100"
               for pr in pages(url):
-                  updated = dt.datetime.fromisoformat(pr["updated_at"].replace("Z", "+00:00"))
-                  if updated < cutoff:
+                  if parse_time(pr["updated_at"]) < cutoff:
                       break
-                  if pr.get("merged_at"):
+                  if pr.get("merged_at") and parse_time(pr["merged_at"]) >= cutoff:
                       out.append(pr)
               return out
 
 
-          def has_marker(n, by):
+          def marker_time(n, by):
               for c in pages(f"repos/{REPO}/issues/{n}/comments?per_page=100"):
                   text = c.get("body") or ""
+                  if c["user"]["login"] != "github-actions[bot]":
+                      continue
                   if MARKER in text and f"Superseded by #{by} " in text:
+                      return parse_time(c["created_at"])
+              return None
+
+
+          def undone_by_hand(n, action, since):
+              for e in pages(f"repos/{REPO}/issues/{n}/events?per_page=100"):
+                  if parse_time(e["created_at"]) < since:
+                      continue
+                  if e["event"] == "reopened":
+                      return True
+                  if (action != "close" and e["event"] == "unlabeled"
+                          and e.get("label", {}).get("name") == LABEL):
                       return True
               return False
 
@@ -150,7 +198,11 @@ jobs:
                   state = "merged" if old.get("merged_at") else "closed"
                   print(f"#{by}: #{n} is already {state}, skipped")
                   return
-              if has_marker(n, by):
+              commented = marker_time(n, by)
+              if commented:
+                  if undone_by_hand(n, action, commented):
+                      print(f"#{by}: #{n} was reopened or unlabeled by hand, left alone")
+                      return
                   # Already commented. Still finish the close/label step in case an
                   # earlier run stopped halfway.
                   finish(old, action)
@@ -167,7 +219,11 @@ jobs:
 
           failures = 0
           for m in merged_prs():
-              for n, action in parse(m.get("body")).items():
+              wanted = parse(m.get("body"))
+              if wanted and not from_this_repo(m):
+                  print(f"#{m['number']}: comes from a fork, Supersedes lines ignored")
+                  continue
+              for n, action in wanted.items():
                   if n == m["number"]:
                       continue
                   try:
