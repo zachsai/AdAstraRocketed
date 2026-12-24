@@ -1,0 +1,179 @@
+name: Supersedes
+
+# When a merged pull request says "Supersedes: #N (close)" or
+# "Supersedes: #N (keep-for-reference)", comment on #N and then close it,
+# or label it "superseded" so it stays open for reference.
+#
+# pull_request_target runs the version of this file on the default branch, so
+# merges into release or prototype branches are handled too. The daily
+# schedule and the manual run are a safety net: they scan every PR merged in
+# the last 30 days on any base branch and finish anything the merge event
+# missed. A hidden marker in the comment keeps repeat runs from acting twice.
+
+on:
+  pull_request_target:
+    types: [closed]
+  schedule:
+    - cron: "17 9 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: supersedes
+  cancel-in-progress: false
+
+jobs:
+  supersedes:
+    if: github.event_name != 'pull_request_target' || github.event.pull_request.merged == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Handle superseded pull requests
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          EVENT_NAME: ${{ github.event_name }}
+          EVENT_PR_NUMBER: ${{ github.event.pull_request.number }}
+          LOOKBACK_DAYS: "30"
+        run: |
+          python3 - <<'PY'
+          import datetime as dt
+          import json
+          import os
+          import re
+          import subprocess
+          from zoneinfo import ZoneInfo
+
+          REPO = os.environ["REPO"]
+          LOOKBACK = dt.timedelta(days=int(os.environ.get("LOOKBACK_DAYS", "30")))
+          # Matches "Supersedes: #12 (close)" or "- Supersedes: #12 (keep-for-reference)".
+          LINE = re.compile(
+              r"^\s*(?:[-*+]\s+)?(?:\*\*)?supersedes(?:\*\*)?\s*:\s*#(\d+)\s*"
+              r"\(\s*(close|keep-for-reference)\s*\)\s*$",
+              re.IGNORECASE,
+          )
+          MARKER = "<!-- supersedes-automation: handled -->"
+          LABEL = "superseded"
+          PACIFIC = ZoneInfo("America/Los_Angeles")
+
+
+          def gh(*args, stdin=None, check=True):
+              res = subprocess.run(["gh", *args], input=stdin, capture_output=True, text=True)
+              if check and res.returncode != 0:
+                  raise RuntimeError(f"gh {' '.join(args)} failed: {res.stderr.strip()}")
+              return res
+
+
+          def api(path, method="GET", body=None, check=True):
+              args = ["api", "--method", method, path]
+              if body is not None:
+                  args += ["--input", "-"]
+              return gh(*args, stdin=json.dumps(body) if body is not None else None, check=check)
+
+
+          def pages(path):
+              res = gh("api", "--paginate", "--slurp", path)
+              return [item for page in json.loads(res.stdout) for item in page]
+
+
+          def parse(body):
+              found = {}
+              for line in (body or "").splitlines():
+                  m = LINE.match(line)
+                  if m:
+                      found[int(m.group(1))] = m.group(2).lower()
+              return found
+
+
+          def merged_prs():
+              if os.environ["EVENT_NAME"] == "pull_request_target":
+                  n = os.environ["EVENT_PR_NUMBER"]
+                  pr = json.loads(api(f"repos/{REPO}/pulls/{n}").stdout)
+                  return [pr] if pr.get("merged_at") else []
+              cutoff = dt.datetime.now(dt.timezone.utc) - LOOKBACK
+              out = []
+              url = f"repos/{REPO}/pulls?state=closed&sort=updated&direction=desc&per_page=100"
+              for pr in pages(url):
+                  updated = dt.datetime.fromisoformat(pr["updated_at"].replace("Z", "+00:00"))
+                  if updated < cutoff:
+                      break
+                  if pr.get("merged_at"):
+                      out.append(pr)
+              return out
+
+
+          def has_marker(n, by):
+              for c in pages(f"repos/{REPO}/issues/{n}/comments?per_page=100"):
+                  text = c.get("body") or ""
+                  if MARKER in text and f"Superseded by #{by} " in text:
+                      return True
+              return False
+
+
+          def ensure_label():
+              if api(f"repos/{REPO}/labels/{LABEL}", check=False).returncode == 0:
+                  return
+              api(f"repos/{REPO}/labels", "POST", {
+                  "name": LABEL,
+                  "color": "c5def5",
+                  "description": "Replaced by a newer pull request; kept for reference",
+              })
+
+
+          def merged_date(pr):
+              t = dt.datetime.fromisoformat(pr["merged_at"].replace("Z", "+00:00"))
+              return t.astimezone(PACIFIC).strftime("%Y-%m-%d")
+
+
+          def finish(old, action):
+              n = old["number"]
+              if action == "close":
+                  api(f"repos/{REPO}/pulls/{n}", "PATCH", {"state": "closed"})
+                  return
+              ensure_label()
+              if LABEL not in [l["name"] for l in old.get("labels", [])]:
+                  api(f"repos/{REPO}/issues/{n}/labels", "POST", {"labels": [LABEL]})
+
+
+          def handle(m, n, action):
+              by = m["number"]
+              res = api(f"repos/{REPO}/pulls/{n}", check=False)
+              if res.returncode != 0:
+                  print(f"#{by}: #{n} is not a pull request in this repo, skipped")
+                  return
+              old = json.loads(res.stdout)
+              if old["state"] != "open":
+                  state = "merged" if old.get("merged_at") else "closed"
+                  print(f"#{by}: #{n} is already {state}, skipped")
+                  return
+              if has_marker(n, by):
+                  # Already commented. Still finish the close/label step in case an
+                  # earlier run stopped halfway.
+                  finish(old, action)
+                  print(f"#{by}: #{n} already commented, checked it is {action}")
+                  return
+              body = f"Superseded by #{by} (merged {merged_date(m)}).\n\n{MARKER}"
+              api(f"repos/{REPO}/issues/{n}/comments", "POST", {"body": body})
+              finish(old, action)
+              if action == "close":
+                  print(f"#{by}: commented on #{n} and closed it")
+              else:
+                  print(f"#{by}: commented on #{n}, labeled it {LABEL}")
+
+
+          failures = 0
+          for m in merged_prs():
+              for n, action in parse(m.get("body")).items():
+                  if n == m["number"]:
+                      continue
+                  try:
+                      handle(m, n, action)
+                  except Exception as e:
+                      failures += 1
+                      print(f"::error::#{m['number']}: handling #{n} failed: {e}")
+          raise SystemExit(1 if failures else 0)
+          PY
